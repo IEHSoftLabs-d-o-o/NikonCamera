@@ -13,7 +13,8 @@ public partial class SettingsWindow
     public CameraDefinition? CameraDefinition { get; set; }
     public string FotoFolder { get; private set; }
     public string BaseUrl { get; private set; }
-    public string Auth { get; private set; }
+    public string Username { get; private set; }
+    public string Password { get; private set; }
     public string ArianaLabClient { get; private set; }
 
     public SettingsWindow(
@@ -21,14 +22,16 @@ public partial class SettingsWindow
         CameraDefinition? cameraDefinition,
         string fotoFolder,
         string baseUrl,
-        string auth,
+        string username,
+        string password,
         string arianaLabClient)
     {
         CameraDefinitions = cameraDefinitions;
         CameraDefinition = cameraDefinition;
         FotoFolder = fotoFolder;
         BaseUrl = baseUrl;
-        Auth = auth;
+        Username = username;
+        Password = password;
         ArianaLabClient = arianaLabClient;
         InitializeComponent();
     }
@@ -41,7 +44,8 @@ public partial class SettingsWindow
                  && x.Model == CameraDefinition?.Model);
         TextBoxFotoFolder.Text = FotoFolder;
         TextBoxBaseUrl.Text = BaseUrl;
-        TextBoxAuth.Text = Auth;
+        TextBoxUsername.Text = Username;
+        PasswordBoxPassword.Password = Password;
         TextBoxArianaLabClient.Text = ArianaLabClient;
     }
 
@@ -83,7 +87,8 @@ public partial class SettingsWindow
             ? AppSettings.DefaultFotoFolder
             : fotoFolder;
         BaseUrl = TextBoxBaseUrl.Text.Trim();
-        Auth = TextBoxAuth.Text;
+        Username = TextBoxUsername.Text.Trim();
+        Password = PasswordBoxPassword.Password;
         var arianaLabClient = TextBoxArianaLabClient.Text.Trim();
         ArianaLabClient = string.IsNullOrWhiteSpace(arianaLabClient)
             ? AppSettings.DefaultArianaLabClient

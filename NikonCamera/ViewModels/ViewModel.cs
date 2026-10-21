@@ -39,12 +39,14 @@ public partial class ViewModel : ObservableObject
     private const int PreviewPercentage = 100;
 
     private static readonly Lock LockObject = new();
+    private readonly SemaphoreSlim _photoUpload = new(1, 1);
 
     private string? _tagebuchnummer;
     private CancellationTokenSource? _barcodeScanCts;
     private bool _suppressBarcodeWatch;
     private string _arianaLabFotoFolder;
-    private string _authString;
+    private string _username;
+    private string _password;
     private string _arianaLabBaseUrl;
     private string _arianaLabClient;
 
@@ -62,7 +64,8 @@ public partial class ViewModel : ObservableObject
         var settings = _settingsStore.Load();
         _arianaLabFotoFolder = string.IsNullOrWhiteSpace(settings.FotoFolder) ? AppSettings.DefaultFotoFolder : settings.FotoFolder;
         _arianaLabBaseUrl = string.IsNullOrWhiteSpace(settings.BaseUrl) ? AppSettings.DefaultBaseUrl : settings.BaseUrl;
-        _authString = string.IsNullOrWhiteSpace(settings.Auth) ? AppSettings.DefaultAuth : settings.Auth;
+        _username = string.IsNullOrWhiteSpace(settings.Username) ? AppSettings.DefaultUsername : settings.Username;
+        _password = string.IsNullOrWhiteSpace(settings.Password) ? AppSettings.DefaultPassword : settings.Password;
         _arianaLabClient = string.IsNullOrWhiteSpace(settings.ArianaLabClient) ? AppSettings.DefaultArianaLabClient : settings.ArianaLabClient;
         Angle = settings.Angle;
 
@@ -329,7 +332,7 @@ public partial class ViewModel : ObservableObject
         return JObject.Parse(responseString)["Probenbezeichnung"]?.ToString();
     }
 
-    private void LoadPicturesBySampleById(int sampleId)
+    private void LoadPictures()
     {
         try
         {
@@ -345,73 +348,70 @@ public partial class ViewModel : ObservableObject
                         CameraImages = [];
                     });
 
-                    if (sampleId == 0)
+                    var cleanedTagebuchnummer = _tagebuchnummer?.Replace("/", "~");
+
+                    var requestUri = $"{_arianaLabBaseUrl}/Rest/Opd/Proben/{cleanedTagebuchnummer}";
+                    var client = new HttpClient();
+                    client.DefaultRequestHeaders.Authorization = CreateBasicAuthHeader();
+                    var task = Task.Run(() => client.GetAsync(requestUri));
+                    task.Wait();
+
+                    if (task.Result.StatusCode != HttpStatusCode.OK)
                     {
-                        var cleanedTagebuchnummer = _tagebuchnummer?.Replace("/", "~");
+                        _dialogProvider.ShowExceptionMessage($"ArianaLab Bilder laden gescheitert.\n\nStatus Code: {task.Result.StatusCode}");
 
-                        var requestUri = $"{_arianaLabBaseUrl}/Rest/Opd/Proben/{cleanedTagebuchnummer}";
-                        var client = new HttpClient();
-                        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Basic", Convert.ToBase64String(Encoding.ASCII.GetBytes(_authString)));
-                        var task = Task.Run(() => client.GetAsync(requestUri));
-                        task.Wait();
+                        return;
+                    }
 
-                        if (task.Result.StatusCode != HttpStatusCode.OK)
+                    var receiveStream = task.Result.Content.ReadAsStreamAsync();
+                    var readStream = new StreamReader(receiveStream.Result, Encoding.UTF8);
+                    var response = readStream.ReadToEnd();
+
+                    var anlagen = GetAnlagen(response);
+                    var probenBezeichnung = GetProbenbezeichnung(response);
+
+                    if (Samples?.Count == 1)
+                    {
+                        Samples[0].Description = probenBezeichnung;
+
+                        Application.Current.Dispatcher.Invoke(() =>
                         {
-                            _dialogProvider.ShowExceptionMessage($"ArianaLab Bilder laden gescheitert: Status Code: {task.Result.StatusCode}");
+                            SampleInfo = $"{SelectedSample?.Number} - {probenBezeichnung}";
+                        });
+                    }
 
-                            return;
-                        }
+                    foreach (var anlage in anlagen)
+                    {
+                        if (anlage?.Dateipfad == null || !anlage.Dateipfad.EndsWith(".jpg")) continue;
 
-                        var receiveStream = task.Result.Content.ReadAsStreamAsync();
-                        var readStream = new StreamReader(receiveStream.Result, Encoding.UTF8);
-                        var response = readStream.ReadToEnd();
-
-                        var anlagen = GetAnlagen(response);
-                        var probenBezeichnung = GetProbenbezeichnung(response);
-
-                        if (Samples?.Count == 1)
+                        try
                         {
-                            Samples[0].Description = probenBezeichnung;
+                            var bytes = File.ReadAllBytes(anlage.Dateipfad.Replace("E$", "E"));
+
+                            var image = Imaging.ByteArrayToImage(bytes);
 
                             Application.Current.Dispatcher.Invoke(() =>
                             {
-                                SampleInfo = $"{SelectedSample?.Number} - {probenBezeichnung}";
+                                CameraImages?.Add(new CameraImage
+                                {
+                                    Tagebuchnummer = anlage.Tagebuchnummer,
+                                    Index = anlage.Index,
+                                    ImageSource = Imaging.Convert(Imaging.ResizeImage(image, PreviewPercentage), ImageFormat.Jpeg),
+                                    Name = anlage.Name,
+                                    IsSelected = anlage.Drucken
+                                });
                             });
                         }
-
-                        foreach (var anlage in anlagen)
+                        catch (Exception ex)
                         {
-                            if(anlage?.Dateipfad == null || !anlage.Dateipfad.EndsWith(".jpg")) continue;
-
-                            try
+                            Application.Current.Dispatcher.Invoke(() =>
                             {
-                                var bytes = File.ReadAllBytes(anlage.Dateipfad.Replace("E$", "E"));
+                                IsBusy = false;
+                            });
 
-                                var image = Imaging.ByteArrayToImage(bytes);
+                            _dialogProvider.ShowExceptionMessage(ex.Message);
 
-                                Application.Current.Dispatcher.Invoke(() =>
-                                {
-                                    CameraImages?.Add(new CameraImage
-                                    {
-                                        Tagebuchnummer = anlage.Tagebuchnummer,
-                                        Index = anlage.Index,
-                                        ImageSource = Imaging.Convert(Imaging.ResizeImage(image, PreviewPercentage), ImageFormat.Jpeg),
-                                        Name = anlage.Name,
-                                        IsSelected = anlage.Drucken
-                                    });
-                                });
-                            }
-                            catch (Exception ex)
-                            {
-                                Application.Current.Dispatcher.Invoke(() =>
-                                {
-                                    IsBusy = false;
-                                });
-
-                                _dialogProvider.ShowExceptionMessage(ex.Message);
-
-                                return;
-                            }
+                            return;
                         }
                     }
 
@@ -627,44 +627,85 @@ public partial class ViewModel : ObservableObject
         });
     }
 
-    private async Task UploadPictureToArianaLab(CameraImageMessage cameraImageMessage)
+    private Task UploadPictureToArianaLab(CameraImageMessage cameraImageMessage)
     {
+        if (cameraImageMessage.CameraImage.Bytes == null)
+            return Task.CompletedTask;
+
+        return UploadPicturesToArianaLab([cameraImageMessage.CameraImage.Bytes]);
+    }
+
+    private async Task UploadPicturesToArianaLab(IReadOnlyList<byte[]> pictures)
+    {
+        if (pictures.Count == 0)
+            return;
+
+        // AttachClientPhotos imports every jpeg currently in the shared folder.
+        // One request for the whole set keeps those files intact until ArianaLab has read them.
+        await _photoUpload.WaitAsync();
         try
         {
-            if (cameraImageMessage.CameraImage.Bytes == null)
+            Directory.CreateDirectory(_arianaLabFotoFolder);
+
+            foreach (var filename in Directory.GetFiles(_arianaLabFotoFolder))
+                File.Delete(filename);
+
+            for (var index = 0; index < pictures.Count; index++)
             {
-                return;
+                await File.WriteAllBytesAsync(
+                    Path.Combine(_arianaLabFotoFolder, $"photo_{index + 1:00}.jpg"),
+                    pictures[index]);
             }
 
-            if (!Directory.Exists(_arianaLabFotoFolder))
+            using var client = new HttpClient();
+            client.DefaultRequestHeaders.Authorization = CreateBasicAuthHeader();
+            var response = await client.PostAsync(
+                new Uri($"{_arianaLabBaseUrl}/Rest/Opd/Attachments/Proben/{_tagebuchnummer?.Replace("/", "~")}/AttachClientPhotos"),
+                new StringContent(""));
+
+            if (response.StatusCode != HttpStatusCode.OK)
             {
-                Directory.CreateDirectory(_arianaLabFotoFolder);
-            }
-            else
-            {
-                var filenames = Directory.GetFiles(_arianaLabFotoFolder);
-
-                foreach (var filename in filenames)
-                {
-                    File.Delete(filename);
-                }
-
-                await File.WriteAllBytesAsync(Path.Combine(_arianaLabFotoFolder, "temp.jpg"), cameraImageMessage.CameraImage.Bytes);
-
-                var client = new HttpClient();
-                client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Basic", Convert.ToBase64String(Encoding.ASCII.GetBytes(_authString)));
-                var response = await client.PostAsync(new Uri($"{_arianaLabBaseUrl}/Rest/Opd/Attachments/Proben/{_tagebuchnummer?.Replace("/", "~")}/AttachClientPhotos"), new StringContent(""));
-
-                if (response.StatusCode != HttpStatusCode.OK)
-                {
-                    throw new Exception($"ArianaLab Upload gescheitert: Status Code: {response.StatusCode}");
-                }
+                var body = await response.Content.ReadAsStringAsync();
+                throw new Exception(UploadFailureMessage(response.StatusCode, body));
             }
         }
         catch (Exception ex)
         {
             _dialogProvider.ShowExceptionMessage(ex.Message);
+            LoadPictures();
         }
+        finally
+        {
+            _photoUpload.Release();
+        }
+    }
+
+    private static string UploadFailureMessage(HttpStatusCode statusCode, string body)
+    {
+        var detail = ExtractServerMessage(body);
+        return string.IsNullOrWhiteSpace(detail)
+            ? $"ArianaLab Upload gescheitert\n\nStatus Code: {statusCode}"
+            : $"ArianaLab Upload gescheitert\n\nStatus Code: {statusCode}\n\n{detail}";
+    }
+
+    private static string ExtractServerMessage(string body)
+    {
+        if (string.IsNullOrWhiteSpace(body))
+            return string.Empty;
+
+        try
+        {
+            var json = JObject.Parse(body);
+            var message = json["ExceptionMessage"]?.ToString() ?? json["Message"]?.ToString();
+            if (!string.IsNullOrWhiteSpace(message))
+                return message.Length > 500 ? message[..500] : message;
+        }
+        catch (Newtonsoft.Json.JsonReaderException)
+        {
+        }
+
+        var text = body.Trim();
+        return text.Length > 500 ? text[..500] : text;
     }
 
     [RelayCommand]
@@ -684,64 +725,84 @@ public partial class ViewModel : ObservableObject
 
         // e.g. HTTPDELETE https://arianalab.drberns.de/Rest/Opd/Attachments/Proben/B21-060220/74f3cf19-0922-4ed2-8f26-00a50d6aea3c
 
-        var client = new HttpClient();
-        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Basic",
-            Convert.ToBase64String(Encoding.ASCII.GetBytes(_authString)));
-
-        var task = Task.Run(() =>
-            client.DeleteAsync(new Uri(
-                $"{_arianaLabBaseUrl}/Rest/Opd/Attachments/Proben/{SelectedCameraImage.Tagebuchnummer}/{SelectedCameraImage.Index}")));
-
-        task.Wait();
-
-        if (task.Result.StatusCode != HttpStatusCode.OK)
-            _dialogProvider.ShowExceptionMessage(
-                $"ArianaLab Bild löschen gescheitert: Status Code: {task.Result.StatusCode}");
-        else
-            CameraImages?.Remove(SelectedCameraImage);
-
-        return Task.CompletedTask;
-    }
-
-    [RelayCommand(CanExecute = nameof(CanAddPicture))]
-    private Task AddPictureAsync()
-    {
-        var filenames = _dialogProvider.ShowOpenMultipleFileDialog("jpg", "Bilder");
-
-        if (filenames == null) 
-            return Task.CompletedTask;
-
         try
         {
-            foreach (var filename in filenames)
+            var client = new HttpClient();
+            client.DefaultRequestHeaders.Authorization = CreateBasicAuthHeader();
+
+            var task = Task.Run(() =>
+                client.DeleteAsync(new Uri(
+                    $"{_arianaLabBaseUrl}/Rest/Opd/Attachments/Proben/{SelectedCameraImage.Tagebuchnummer}/{SelectedCameraImage.Index}")));
+
+            task.Wait();
+
+            if (task.Result.StatusCode != HttpStatusCode.OK)
             {
-                if (!File.Exists(filename))
-                {
-                    _dialogProvider.ShowExceptionMessage($"{filename} konnte nicht gefunden werden.");
-
-                    return Task.CompletedTask;
-                }
-
-                var image = System.Drawing.Image.FromFile(filename);
-
-                WeakReferenceMessenger.Default.Send(new CameraImageMessage
-                {
-                    CameraImage = new CameraImage
-                    {
-                        Bytes = Imaging.ImageToByteArray(image),
-                        ImageSource = Imaging.Convert(Imaging.ResizeImage(image, PreviewPercentage),
-                            ImageFormat.Jpeg),
-                        IsSelected = true
-                    }
-                });
+                _dialogProvider.ShowExceptionMessage(
+                    $"ArianaLab Bild löschen gescheitert\n\nStatus Code: {task.Result.StatusCode}");
+                LoadPictures();
+            }
+            else
+            {
+                CameraImages?.Remove(SelectedCameraImage);
+                PreviewCameraImage = CameraImages?.LastOrDefault()?.ImageSource;
+                StatusMessage = CameraImages?.LastOrDefault()?.Name;
             }
         }
         catch (Exception ex)
         {
             _dialogProvider.ShowExceptionMessage(ex.Message);
+            LoadPictures();
         }
 
         return Task.CompletedTask;
+    }
+
+    [RelayCommand(CanExecute = nameof(CanAddPicture))]
+    private async Task AddPictureAsync()
+    {
+        var filenames = _dialogProvider.ShowOpenMultipleFileDialog("jpg", "Bilder");
+
+        if (filenames == null || filenames.Count == 0 || SelectedSample == null)
+            return;
+
+        try
+        {
+            var pictures = new List<(byte[] Bytes, ImageSource? Preview)>();
+
+            foreach (var filename in filenames)
+            {
+                if (!File.Exists(filename))
+                {
+                    _dialogProvider.ShowExceptionMessage($"{filename} konnte nicht gefunden werden.");
+                    return;
+                }
+
+                var bytes = await File.ReadAllBytesAsync(filename);
+                using var stream = new MemoryStream(bytes);
+                using var image = System.Drawing.Image.FromStream(stream);
+                pictures.Add((bytes, Imaging.Convert(Imaging.ResizeImage(image, PreviewPercentage), ImageFormat.Jpeg)));
+            }
+
+            foreach (var picture in pictures)
+            {
+                var newCount = (CameraImages?.Count ?? 0) + 1;
+                CameraImages?.Add(new CameraImage
+                {
+                    Bytes = picture.Bytes,
+                    ImageSource = picture.Preview,
+                    IsSelected = true,
+                    Name = $"{SelectedSample.Number}_{newCount:00}"
+                });
+            }
+
+            SelectedCameraImage = CameraImages?.Last();
+            await UploadPicturesToArianaLab(pictures.Select(picture => picture.Bytes).ToList());
+        }
+        catch (Exception ex)
+        {
+            _dialogProvider.ShowExceptionMessage(ex.Message);
+        }
     }
 
     [RelayCommand]
@@ -755,7 +816,7 @@ public partial class ViewModel : ObservableObject
             SampleInfo = $"{SelectedSample.Number} - {SelectedSample.Description}";
         });
 
-        LoadPicturesBySampleById(SelectedSample.Id);
+        LoadPictures();
 
         return Task.CompletedTask;
     }
@@ -866,9 +927,11 @@ public partial class ViewModel : ObservableObject
             _cameraDefinition,
             _arianaLabFotoFolder,
             _arianaLabBaseUrl,
-            _authString,
+            _username,
+            _password,
             _arianaLabClient);
 
+        w.Owner = Application.Current.MainWindow;
         w.ShowDialog();
 
         if (!w.Accepted)
@@ -877,13 +940,15 @@ public partial class ViewModel : ObservableObject
         var previousArianaLabClient = _arianaLabClient;
         _arianaLabFotoFolder = string.IsNullOrWhiteSpace(w.FotoFolder) ? AppSettings.DefaultFotoFolder : w.FotoFolder;
         _arianaLabBaseUrl = string.IsNullOrWhiteSpace(w.BaseUrl) ? AppSettings.DefaultBaseUrl : w.BaseUrl;
-        _authString = string.IsNullOrWhiteSpace(w.Auth) ? AppSettings.DefaultAuth : w.Auth;
+        _username = string.IsNullOrWhiteSpace(w.Username) ? AppSettings.DefaultUsername : w.Username;
+        _password = string.IsNullOrWhiteSpace(w.Password) ? AppSettings.DefaultPassword : w.Password;
         _arianaLabClient = string.IsNullOrWhiteSpace(w.ArianaLabClient) ? AppSettings.DefaultArianaLabClient : w.ArianaLabClient;
 
         var settings = _settingsStore.Load();
         settings.FotoFolder = _arianaLabFotoFolder;
         settings.BaseUrl = _arianaLabBaseUrl;
-        settings.Auth = _authString;
+        settings.Username = _username;
+        settings.Password = _password;
         settings.ArianaLabClient = _arianaLabClient;
         _settingsStore.Save(settings);
 
@@ -905,6 +970,14 @@ public partial class ViewModel : ObservableObject
         WeakReferenceMessenger.Default.Send(new RestartMessage());
 
         return Task.CompletedTask;
+    }
+
+    private AuthenticationHeaderValue CreateBasicAuthHeader()
+    {
+        var authString = $"{_username}:{_password}";
+        return new AuthenticationHeaderValue(
+            "Basic",
+            Convert.ToBase64String(Encoding.ASCII.GetBytes(authString)));
     }
 
     #endregion
