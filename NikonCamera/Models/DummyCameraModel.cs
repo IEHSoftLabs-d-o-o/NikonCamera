@@ -34,7 +34,7 @@ public class DummyCameraModel : CameraModelBase, ICameraModel
         {
             Thread.Sleep(1000);
 
-            SendCameraAvailableMessage("Dummy Camera");
+            Camera.SendCameraAvailableMessage("Dummy Camera");
         });
     }
 
@@ -48,12 +48,12 @@ public class DummyCameraModel : CameraModelBase, ICameraModel
             }
             else
             {
-                EnableLiveView();
+                Camera.EnableLiveView();
             }
         }
         catch (Exception ex)
         {
-            SendStatusMessage(ex.Message);
+            Camera.SendStatusMessage(ex.Message);
         }
     }
 
@@ -76,11 +76,11 @@ public class DummyCameraModel : CameraModelBase, ICameraModel
             _liveViewTimer.Enabled = _isLiveViewEnabled;
             _liveViewTimer.Start();
 
-            SendLiveViewStatusMessage(_isLiveViewEnabled);
+            Camera.SendLiveViewStatusMessage(_isLiveViewEnabled);
         }
         catch (Exception ex)
         {
-            SendStatusMessage(ex.Message);
+            Camera.SendStatusMessage(ex.Message);
         }
     }
 
@@ -93,18 +93,18 @@ public class DummyCameraModel : CameraModelBase, ICameraModel
 
             _liveViewTimer.Enabled = _isLiveViewEnabled;
 
-            SendLiveViewStatusMessage(_isLiveViewEnabled);
-            SendLiveViewMessage(null);
+            Camera.SendLiveViewStatusMessage(_isLiveViewEnabled);
+            Camera.SendLiveViewMessage(null);
         }
         catch (Exception ex)
         {
-            SendStatusMessage(ex.Message);
+            Camera.SendStatusMessage(ex.Message);
         }
     }
 
     public void Capture(double desiredAngle)
     {
-        Angle = desiredAngle;
+        Camera.Angle = desiredAngle;
 
         try
         {
@@ -116,10 +116,10 @@ public class DummyCameraModel : CameraModelBase, ICameraModel
 
                 var bytes = memoryStream.ToArray();
 
-                SendCameraImageMessage(new CameraImage
+                Camera.SendCameraImageMessage(new CameraImage
                 {
                     Bytes = bytes,
-                    ImageSource = Imaging.Convert(Imaging.ResizeImage(originalImage, PreviewPercentage), ImageFormat.Jpeg)
+                    ImageSource = Imaging.Convert(Imaging.ResizeImage(originalImage, Camera.PreviewPercentage), ImageFormat.Jpeg)
                 });
             }
 
@@ -128,7 +128,7 @@ public class DummyCameraModel : CameraModelBase, ICameraModel
         }
         catch (Exception ex)
         {
-            SendStatusMessage(ex.Message);
+            Camera.SendStatusMessage(ex.Message);
         }
         finally
         {
@@ -163,7 +163,7 @@ public class DummyCameraModel : CameraModelBase, ICameraModel
             frame = (Bitmap)_liveViewBackground.Clone();
         }
 
-        Rotate(frame, Angle);
+        Camera.Rotate(frame, Camera.Angle);
         DrawTimestamp(frame);
         return frame;
     }
@@ -367,12 +367,12 @@ public class DummyCameraModel : CameraModelBase, ICameraModel
         {
             using var originalImage = CreateTimestampImage();
 
-            SendLiveViewMessage(originalImage);
+            Camera.SendLiveViewMessage(originalImage);
         }
         catch (Exception ex)
         {
             _liveViewTimer.Stop();
-            SendStatusMessage(ex.Message);
+            Camera.SendStatusMessage(ex.Message);
         }
     }
 }

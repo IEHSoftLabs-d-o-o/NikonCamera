@@ -68,11 +68,11 @@ public class NikonCameraModel : CameraModelBase, ICameraModel
             _nd.ImageReady += ImageReady;
             _nd.CaptureComplete += CaptureComplete;
 
-            SendCameraAvailableMessage($"NIKON {device.Name}");
+            Camera.SendCameraAvailableMessage($"NIKON {device.Name}");
         }
         catch (Exception ex)
         {
-            SendStatusMessage(ex.Message);
+            Camera.SendStatusMessage(ex.Message);
         }
     }
 
@@ -105,16 +105,16 @@ public class NikonCameraModel : CameraModelBase, ICameraModel
     {
         var originalImage = Imaging.ByteArrayToImage(nikonImage.Buffer);
 
-        var rotatedImage = Rotate(originalImage, Angle);
+        var rotatedImage = Camera.Rotate(originalImage, Camera.Angle);
 
         var rotatedBytes = Imaging.ImageToByteArray(rotatedImage);
 
-        SendStatusMessage("OK");
+        Camera.SendStatusMessage("OK");
 
-        SendCameraImageMessage(new CameraImage
+        Camera.SendCameraImageMessage(new CameraImage
         {
             Bytes = rotatedBytes,
-            ImageSource = Imaging.Convert(Imaging.ResizeImage(rotatedImage, PreviewPercentage), ImageFormat.Jpeg),
+            ImageSource = Imaging.Convert(Imaging.ResizeImage(rotatedImage, Camera.PreviewPercentage), ImageFormat.Jpeg),
             IsSelected = false
         });
     }
@@ -123,7 +123,7 @@ public class NikonCameraModel : CameraModelBase, ICameraModel
     {
         if (_restoreLiveViewAfterCapture)
         {
-            EnableLiveView();
+            Camera.EnableLiveView();
         }
     }
 
@@ -133,8 +133,8 @@ public class NikonCameraModel : CameraModelBase, ICameraModel
         _nd?.CaptureComplete -= CaptureComplete;
         _nd = null;
 
-        SendCameraRemovedMessage();
-        SendLiveViewStatusMessage(false);
+        Camera.SendCameraRemovedMessage();
+        Camera.SendLiveViewStatusMessage(false);
     }
 
     public void ToggleLiveView()
@@ -150,14 +150,14 @@ public class NikonCameraModel : CameraModelBase, ICameraModel
             }
             else
             {
-                EnableLiveView();
+                Camera.EnableLiveView();
             }
         }
         catch (Exception ex)
         {
             if (ex is NikonException { ErrorCode: eNkMAIDResult.kNkMAIDResult_DeviceBusy }) return;
 
-            SendStatusMessage(ex.Message);
+            Camera.SendStatusMessage(ex.Message);
         }
     }
 
@@ -174,13 +174,13 @@ public class NikonCameraModel : CameraModelBase, ICameraModel
 
             _liveViewTimer.Enabled = _isLiveViewEnabled;
 
-            SendLiveViewStatusMessage(true);
+            Camera.SendLiveViewStatusMessage(true);
         }
         catch (Exception ex)
         {
             if (ex is NikonException { ErrorCode: eNkMAIDResult.kNkMAIDResult_DeviceBusy }) return;
 
-            SendStatusMessage(ex.Message);
+            Camera.SendStatusMessage(ex.Message);
         }
     }
 
@@ -197,20 +197,20 @@ public class NikonCameraModel : CameraModelBase, ICameraModel
 
             _liveViewTimer.Enabled = _isLiveViewEnabled;
 
-            SendLiveViewStatusMessage(false);
-            SendLiveViewMessage(null);
+            Camera.SendLiveViewStatusMessage(false);
+            Camera.SendLiveViewMessage(null);
         }
         catch (Exception ex)
         {
             if (ex is NikonException { ErrorCode: eNkMAIDResult.kNkMAIDResult_DeviceBusy }) return;
 
-            SendStatusMessage(ex.Message);
+            Camera.SendStatusMessage(ex.Message);
         }
     }
 
     public void Capture(double desiredAngle)
     {
-        Angle = desiredAngle;
+        Camera.Angle = desiredAngle;
 
         if(_nd == null) return;
 
@@ -227,7 +227,7 @@ public class NikonCameraModel : CameraModelBase, ICameraModel
         {
             if (ex is NikonException { ErrorCode: eNkMAIDResult.kNkMAIDResult_DeviceBusy }) return;
 
-            SendStatusMessage(ex.Message);
+            Camera.SendStatusMessage(ex.Message);
         }
     }
 
@@ -271,8 +271,8 @@ public class NikonCameraModel : CameraModelBase, ICameraModel
 
         var image = Image.FromStream(ms);
 
-        var rotatedImage = Rotate(image, Angle);
+        var rotatedImage = Camera.Rotate(image, Camera.Angle);
 
-        SendLiveViewMessage(rotatedImage);
+        Camera.SendLiveViewMessage(rotatedImage);
     }
 }

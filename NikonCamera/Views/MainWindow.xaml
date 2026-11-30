@@ -110,7 +110,7 @@
                     </Button.Template>
                 </Button>
                 <TextBlock Style="{StaticResource TextBlockInfo}"
-                           Text="{Binding CameraInfo,FallbackValue=NIKON D90}"></TextBlock>
+                           Text="{Binding CameraInfo,FallbackValue=NIKON DXXX}"></TextBlock>
                 <TextBlock Style="{StaticResource TextBlockInfo}"
                            Text="-"></TextBlock>
                 <TextBlock Style="{StaticResource TextBlockInfo}"

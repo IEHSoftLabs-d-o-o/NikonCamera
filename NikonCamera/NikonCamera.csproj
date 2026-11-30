@@ -84,12 +84,6 @@
     <None Update="SDK\Nikon\D7500\x64\Type0021.md3">
       <CopyToOutputDirectory>Always</CopyToOutputDirectory>
     </None>
-    <None Update="SDK\Nikon\D90\x64\NkdPTP.dll">
-      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
-    </None>
-    <None Update="SDK\Nikon\D90\x64\Type0003.md3">
-      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
-    </None>
   </ItemGroup>
 
 </Project>

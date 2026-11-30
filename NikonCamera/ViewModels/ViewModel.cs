@@ -98,22 +98,19 @@ public partial class ViewModel : ObservableObject
 
         if (_cameraDefinition?.Manufacturer == Manufacturer.Nikon)
         {
-            _model = new NikonCameraModel
-            {
-                Angle = Angle,
-                PreviewPercentage = PreviewPercentage
-            };
-
-            _model.Setup(_cameraDefinition);
+            ICameraModel model = new NikonCameraModel();
+            model.Angle = Angle;
+            model.PreviewPercentage = PreviewPercentage;
+            model.Setup(_cameraDefinition);
+            _model = model;
         }
 
         if (_cameraDefinition?.Manufacturer == Manufacturer.Dummy)
         {
-            _model = new DummyCameraModel
-            {
-                Angle = Angle,
-                PreviewPercentage = PreviewPercentage
-            };
+            ICameraModel model = new DummyCameraModel();
+            model.Angle = Angle;
+            model.PreviewPercentage = PreviewPercentage;
+            _model = model;
         }
 
         EnableEvents();

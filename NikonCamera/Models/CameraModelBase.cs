@@ -5,8 +5,10 @@ using NikonCamera.Messages;
 
 namespace NikonCamera.Models;
 
-public class CameraModelBase : ICameraModelBase
+public abstract class CameraModelBase : ICameraModelBase
 {
+    protected ICameraModel Camera => (ICameraModel)this;
+
     public double Angle { get; set; }
     public int PreviewPercentage { get; set; }
 

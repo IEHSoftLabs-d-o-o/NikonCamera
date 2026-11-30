@@ -10,7 +10,7 @@ public interface ICameraModelBase
     Image Rotate(Image image, double desiredAngle);
     void SendStatusMessage(string message);
     void SendLiveViewStatusMessage(bool isEnabled);
-    void SendLiveViewMessage(Image image);
+    void SendLiveViewMessage(Image? image);
     void SendCameraAvailableMessage(string name);
     void SendCameraRemovedMessage();
     void SendCameraImageMessage(CameraImage cameraImage);
