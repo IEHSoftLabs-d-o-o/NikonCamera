@@ -76,8 +76,6 @@ public partial class ViewModel : ObservableObject
         catch (Exception ex)
         {
             dialogProvider.ShowExceptionMessage(ex.Message);
-
-            Application.Current.Shutdown();
         }
 
         IsCameraAvailable = false;
@@ -94,7 +92,7 @@ public partial class ViewModel : ObservableObject
             
         _cameraDefinition = FindSavedCamera(settings) ?? _availableCameraDefinitions?.First();
 
-        AppTitle = $"NikonCamera - {_cameraDefinition?.Manufacturer} {_cameraDefinition?.Model}";
+        AppTitle = $"NikonCamera - {_cameraDefinition?.Manufacturer} {_cameraDefinition?.Model} - {_arianaLabClient}";
 
         if (_cameraDefinition?.Manufacturer == Manufacturer.Nikon)
         {
@@ -128,7 +126,7 @@ public partial class ViewModel : ObservableObject
 
         if (!File.Exists(_arianaLabClient))
         {
-            throw new FileNotFoundException($"ArianaLab Client '{_arianaLabClient}' nicht verfügbar.");
+            throw new FileNotFoundException($"ArianaLab Client\n'{_arianaLabClient}'\nnicht verfügbar.");
         }
 
         var process = Process.Start(new ProcessStartInfo
